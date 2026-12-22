@@ -1,5 +1,6 @@
 add_library(cfx_core STATIC
-    joiningThread.cpp
+    JoiningThread.cpp
+    ThreadPool.cpp
 )
 add_library(cfx::core ALIAS cfx_core)
 

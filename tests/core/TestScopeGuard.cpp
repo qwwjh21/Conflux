@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include <cfx/core/scopeGuard.hpp>
+#include <cfx/core/ScopeGuard.hpp>
 
 #include <memory>
 #include <stdexcept>

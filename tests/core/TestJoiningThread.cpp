@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include <cfx/core/joiningThread.hpp>
+#include <cfx/core/JoiningThread.hpp>
 
 #include <atomic>
 #include <chrono>

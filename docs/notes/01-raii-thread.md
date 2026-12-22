@@ -4,10 +4,10 @@
 
 ## 本单元实现的两个文件
 
-1. `include/cfx/core/scopeGuard.hpp` —— header-only 的 `ScopeGuard<Fn>` 与 `makeScopeGuard`
-2. `include/cfx/core/joiningThread.hpp`（构造函数模板在头文件）+ `src/core/joiningThread.cpp`（非模板成员）
+1. `include/cfx/core/ScopeGuard.hpp` —— header-only 的 `ScopeGuard<Fn>` 与 `makeScopeGuard`
+2. `include/cfx/core/JoiningThread.hpp`（构造函数模板在头文件）+ `src/core/JoiningThread.cpp`（非模板成员）
 
-测试：`tests/core/testScopeGuard.cpp`、`tests/core/testJoiningThread.cpp`。
+测试：`tests/core/TestScopeGuard.cpp`、`tests/core/TestJoiningThread.cpp`。
 
 ## ScopeGuard 契约
 

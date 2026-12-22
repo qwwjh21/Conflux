@@ -1,7 +1,8 @@
 add_executable(cfx_core_tests
-    doctestMain.cpp
-    core/testScopeGuard.cpp
-    core/testJoiningThread.cpp
+    DoctestMain.cpp
+    core/TestScopeGuard.cpp
+    core/TestJoiningThread.cpp
+    core/TestThreadPool.cpp
 )
 target_link_libraries(cfx_core_tests PRIVATE cfx::core cfx::warnings)
 
@@ -15,3 +16,4 @@ target_include_directories(cfx_core_tests SYSTEM PRIVATE
 )
 
 add_test(NAME cfx_core_tests COMMAND cfx_core_tests)
+set_tests_properties(cfx_core_tests PROPERTIES TIMEOUT 60)

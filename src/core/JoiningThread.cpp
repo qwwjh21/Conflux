@@ -1,4 +1,4 @@
-#include <cfx/core/joiningThread.hpp>
+#include <cfx/core/JoiningThread.hpp>
 
 #include <exception>
 #include <utility>

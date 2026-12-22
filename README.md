@@ -16,7 +16,7 @@
 
 | target | 类型 | 职责 | 状态 |
 |---|---|---|---|
-| `cfx_core` | STATIC | 线程/线程池、无锁 MPMC 队列、原子与内存序封装、自旋锁、定时器、日志、对象池 | 进行中（1.1 完成，下一步 1.2） |
+| `cfx_core` | STATIC | 线程/线程池、无锁 MPMC 队列、原子与内存序封装、自旋锁、定时器、日志、对象池 | 进行中（1.2 完成，下一步 1.3a） |
 | `cfx_net` | STATIC | socket RAII、epoll(Linux) / IOCP(Windows) reactor、连接管理、长度前缀帧编解码 | 未开始 |
 | `cfx_ipc` | STATIC | 共享内存 + 环形队列、命名管道、socketpair、跨进程消息帧 | 未开始 |
 | `cfx_capi` | SHARED | 可选的纯 C ABI 外壳，跨语言/跨编译器调用 | 暂不规划 |
@@ -76,7 +76,7 @@ Conflux/
   - 函数、方法、变量、成员、参数用小驼峰：`submitTask`、`tryPush`、`btnOk`
   - `enum class` 枚举值用大驼峰：`LogLevel::Info`
   - 命名空间保持小写 `cfx`；仅预处理宏用 `CFX_` 全大写下划线
-  - 源文件名（`.hpp` / `.cpp`）用驼峰：`scopeGuard.hpp`、`joiningThread.cpp`、`testScopeGuard.cpp`
+  - 源文件名（`.hpp` / `.cpp`）首字母大写（大驼峰）：`ScopeGuard.hpp`、`JoiningThread.cpp`、`TestThreadPool.cpp`
   - 目录名、CMake target 与选项保持小写（`cfx_core`、`CFX_*`）
 - 注释：代码与 CMake 中的注释统一使用中文
 - CMake 选项统一 `CFX_` 前缀，如 `CFX_BUILD_TESTS`、`CFX_BUILD_EXAMPLES`、`CFX_BUILD_SHARED`
@@ -85,4 +85,5 @@ Conflux/
 ## 进度记录
 
 - 2026-12-22：完成 **M0 骨架**。CMake 顶层与预设、`cfx_core` 静态库、doctest 测试骨架、统一告警接口就位；MSVC Debug/Release 与 GCC/Ninja Debug（`-Werror`）验证通过。`third_party/`（Boost 1.82、nlohmann/json、doctest）按约定不入 git。学习笔记见 `docs/notes/00-m0-cmake.md`。
-- 2026-12-22：**M1 / 1.1 完成**。`ScopeGuard`（header-only）与 `JoiningThread`（模板构造在 `joiningThread.hpp`，非模板成员在 `joiningThread.cpp`）经评审修复并通过复盘；17/17 用例、57 断言全绿，MSVC Debug/Release 与 GCC/Ninja Debug（`-Werror`）均连跑 15 次无失败。详见 `docs/notes/01-raii-thread.md`。下一步：**1.2 阻塞线程池 v1**。
+- 2026-12-22：**M1 / 1.1 完成**。`ScopeGuard`（header-only）与 `JoiningThread`（模板构造在 `JoiningThread.hpp`，非模板成员在 `JoiningThread.cpp`）经评审修复并通过复盘；17/17 用例、57 断言全绿，MSVC Debug/Release 与 GCC/Ninja Debug（`-Werror`）均连跑 15 次无失败。详见 `docs/notes/01-raii-thread.md`。
+- 2026-12-22：**M1 / 1.2 阻塞线程池 v1 完成**。`ThreadPool` 经评审修复（补齐头文件、修正 `submit` 定义、成员名统一驼峰、空格缩进、默认线程数只查一次 `hardware_concurrency`、文件名恢复 `ThreadPool.hpp/.cpp`）；30/30 用例、98 断言全绿，MSVC Debug/Release、MSVC `/WX` 与 GCC/Ninja Debug（`-Werror`）均通过并各连跑 15 次无失败；复盘参考答案初版写入 `docs/notes/02-threadpool.md`，已提交。下一步：**1.3a SPSC 无锁环**。
