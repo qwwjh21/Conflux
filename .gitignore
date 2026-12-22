@@ -1,0 +1,6 @@
+build/
+out/
+.vs/
+.workbuddy/
+CMakeUserPresets.json
+third_party/
