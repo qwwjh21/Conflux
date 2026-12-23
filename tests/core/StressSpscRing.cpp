@@ -16,8 +16,15 @@
 namespace {
 
 struct Payload {
-    std::uint64_t sequence = 0;
-    std::uint64_t inverted = 0;
+    std::uint64_t sequence;
+    std::uint64_t inverted;
+
+    Payload() : sequence(0), inverted(0) {}
+    Payload(std::uint64_t seq, std::uint64_t inv)
+        : sequence(seq)
+        , inverted(inv)
+    {
+    }
 };
 
 bool isPowerOfTwo(std::size_t value) {
@@ -27,7 +34,7 @@ bool isPowerOfTwo(std::size_t value) {
 }  // 匿名命名空间
 
 int main(int argc, char** argv) {
-    std::size_t iterations = 2'000'000;
+    std::size_t iterations = 2000000;
     std::size_t capacity = 1024;
 
     if (argc > 1) {
@@ -70,7 +77,7 @@ int main(int argc, char** argv) {
 
     std::thread producer([&]() {
         for (std::size_t i = 0; i < iterations; ++i) {
-            const Payload item{i, ~static_cast<std::uint64_t>(i)};
+            const Payload item(i, ~static_cast<std::uint64_t>(i));
             while (!ring.tryPush(item)) {
                 if (std::chrono::steady_clock::now() - start >
                     std::chrono::seconds(60)) {

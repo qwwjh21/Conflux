@@ -1,6 +1,6 @@
 # 03 · 1.3a SPSC 无锁环（已完成）
 
-> 状态：已完成（2026-12-23）。`SpscRing<T>` 为 header-only；新增 9 个用例，`cfx_core_tests` 共 39/39 用例全绿；另加独立压测 `cfx_spsc_ring_stress`（ctest 标签 `stress`）。MSVC Debug/Release、MSVC `/WX`、GCC 13.2 Debug（`-Werror`）均通过，Debug/Release 各连跑 15 次无失败。
+> 状态：已完成（2026-12-23）。`SpscRing<T>` 为 header-only；新增 9 个用例，`cfx_core_tests` 共 39/39 用例全绿；另加独立压测 `cfx_spsc_ring_stress`（ctest 标签 `stress`）。MSVC Debug/Release、MSVC `/WX`、GCC 13.2 Debug（`-Werror`）均通过，Debug/Release 各连跑 15 次无失败。头文件与 SpscRing 用例已改为 C++11 兼容写法，GCC `-std=c++11 -Werror` 单独编译通过（见「C++11 兼容」一节）。
 
 ## 文件
 
@@ -35,6 +35,19 @@
 1. **单调 head/tail 与回绕**：`head == tail` 为空、`head - tail == N` 为满，这是对的。若让 head/tail 在 `[0, N)` 内回绕，空和满都会表现为 `head == tail`，无法区分；必须浪费一个槽位（容量 N-1）或额外维护计数/标志。单调计数器加容量差判断可以既用满 N 个槽，又用一次减法区分空满。
 2. **relaxed 发布 head**：不能保证。`relaxed` 没有任何同步关系，消费者可能先观察到新的 head，再读到槽位里的旧值/未构造内存（数据竞争 + UB），也可能编译器/CPU 重排导致 `mData` 写入晚于 head 更新。生产者必须把 `mHead.store` 改为 `memory_order_release`，消费者对应 `mHead.load` 用 `memory_order_acquire`，通过 synchronizes-with 建立 happens-before，保证 head 可见时之前对槽位的写入也可见。
 3. **不加 alignas**：功能上不会错（缓存一致性保证正确性），只是性能问题。`mHead` 和 `mTail` 相邻时，生产者写 head、消费者写 tail 会争抢同一条缓存行的所有权，缓存行在核心间来回失效（伪共享），吞吐显著下降。只有在生产者和消费者确实在不同物理核心上高频更新各自游标时，才值得按缓存行对齐/隔离。
+
+## C++11 兼容（2026-12-23）
+
+头文件与 SpscRing 的两个测试文件改为 C++11 可编译（项目整体仍以 C++20 构建，两种标准下行为等价）：
+
+- `std::construct_at` / `std::destroy_at` → placement new + 显式 `p->~T()`；
+- `[[nodiscard]]` → `CFX_NODISCARD`（C++17+ 展开为 `[[nodiscard]]`，C++11 下退化为 GCC `__attribute__((warn_unused_result))` / MSVC `_Check_return_`，头文件末尾 `#undef`）；
+- `inline constexpr` 变量 → `enum : std::size_t { kCacheLineSize = 64 }`；
+- `std::is_nothrow_destructible_v` → `std::is_nothrow_destructible<T>::value`；
+- `std::atomic<size_t>::is_always_lock_free`（C++17）→ 用 `ATOMIC_LLONG/LONG/INT_LOCK_FREE == 2` 按 `size_t` 宽度做 `static_assert`；
+- 测试去掉数字分隔符 `1'000'000`（C++14）、类内 `static inline` 成员（改类外定义）、`_v` 变量模板（改 `::value`）、带默认成员初始化器的聚合初始化（`Payload` 补构造函数）；`is_always_lock_free` 改为运行期 `is_lock_free()` 校验。
+
+GCC 13.2 另以 `-std=c++11 -Wall -Wextra -Wpedantic -Werror` 单独编译运行 `TestSpscRing.cpp`（9/9 通过）与 `StressSpscRing.cpp`（PASS）。CMake 在非 MSVC 工具链上新增 `cfx_spsc_ring_cxx11_tests`（`CXX_STANDARD 11`）随 ctest 自动验证；MSVC 没有 C++11 标准开关，不启用该目标。注意点：placement new 复用槽位时对含 `const`/引用成员的 `T` 严格来说需要 C++17 的 `std::launder`，普通类型不受影响。
 
 ## 验证
 

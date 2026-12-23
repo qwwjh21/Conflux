@@ -26,9 +26,9 @@ bool spinUntil(Fn&& fn,
 }
 
 struct Tracked {
-    static inline std::atomic<int> liveCount{0};
-    static inline std::atomic<int> constructCount{0};
-    static inline std::atomic<int> destructCount{0};
+    static std::atomic<int> liveCount;
+    static std::atomic<int> constructCount;
+    static std::atomic<int> destructCount;
 
     static void reset() {
         liveCount = 0;
@@ -68,9 +68,14 @@ struct Tracked {
     }
 };
 
+// C++11 不允许类内 inline 定义静态数据成员，统一在类外定义。
+std::atomic<int> Tracked::liveCount{0};
+std::atomic<int> Tracked::constructCount{0};
+std::atomic<int> Tracked::destructCount{0};
+
 struct ThrowOnCopy {
-    static inline bool throwOnCopy = false;
-    static inline int liveCount = 0;
+    static bool throwOnCopy;
+    static int liveCount;
 
     int value = 0;
 
@@ -107,6 +112,9 @@ struct ThrowOnCopy {
     }
 };
 
+bool ThrowOnCopy::throwOnCopy = false;
+int ThrowOnCopy::liveCount = 0;
+
 struct MoveOnly {
     int value = 0;
 
@@ -117,11 +125,14 @@ struct MoveOnly {
     MoveOnly& operator=(MoveOnly&&) = default;
 };
 
-static_assert(!std::is_copy_constructible_v<cfx::SpscRing<int>>);
-static_assert(!std::is_copy_assignable_v<cfx::SpscRing<int>>);
-static_assert(!std::is_move_constructible_v<cfx::SpscRing<int>>);
-static_assert(!std::is_move_assignable_v<cfx::SpscRing<int>>);
-static_assert(std::atomic<std::size_t>::is_always_lock_free);
+static_assert(!std::is_copy_constructible<cfx::SpscRing<int>>::value,
+              "SpscRing must not be copy constructible");
+static_assert(!std::is_copy_assignable<cfx::SpscRing<int>>::value,
+              "SpscRing must not be copy assignable");
+static_assert(!std::is_move_constructible<cfx::SpscRing<int>>::value,
+              "SpscRing must not be move constructible");
+static_assert(!std::is_move_assignable<cfx::SpscRing<int>>::value,
+              "SpscRing must not be move assignable");
 
 // 跨线程收发 count 个 uint32，校验无丢失、无重复、严格保序。
 void runOrderTest(std::size_t capacity, std::size_t count) {
@@ -179,6 +190,10 @@ TEST_CASE("SpscRing validates capacity and reports it") {
     CHECK(one.capacity() == 1);
     CHECK(four.capacity() == 4);
     CHECK(big.capacity() == 1024);
+
+    // C++11 没有编译期 is_always_lock_free，这里做运行期确认。
+    std::atomic<std::size_t> probe;
+    CHECK(probe.is_lock_free());
 }
 
 TEST_CASE("SpscRing starts empty and tracks size, empty and full") {
@@ -293,7 +308,10 @@ TEST_CASE("SpscRing does not construct when full and recovers from a throwing co
         ThrowOnCopy::throwOnCopy = true;
         bool threw = false;
         try {
-            (void)ring.tryPush(c);
+            // GCC 的 warn_unused_result 即使在结果前加 (void) 也会报警，
+            // 先接住返回值再忽略。
+            const bool pushed = ring.tryPush(c);
+            (void)pushed;
         } catch (const std::runtime_error&) {
             threw = true;
         }
@@ -347,14 +365,14 @@ TEST_CASE("SpscRing supports move-only element types") {
 }
 
 TEST_CASE("SpscRing cross-thread stress keeps order and produces no loss or duplication") {
-    constexpr std::size_t count = 1'000'000;
+    constexpr std::size_t count = 1000000;
 
     runOrderTest(1024, count);
-    runOrderTest(1, 100'000);
+    runOrderTest(1, 100000);
 }
 
 TEST_CASE("SpscRing cross-thread stress with non-trivial elements has no lifetime leaks") {
-    constexpr std::size_t count = 50'000;
+    constexpr std::size_t count = 50000;
     Tracked::reset();
 
     cfx::SpscRing<Tracked> ring(64);

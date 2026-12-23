@@ -130,3 +130,4 @@
 - 2026-12-22：进入 1.2（分支 `feat/m1-02-threadpool`）：`ThreadPool.hpp` 接口草案、`ThreadPool.cpp` 占位、13 个验收测试与笔记 02 就位，待实现。
 - 2026-12-22：1.2 实现经评审修复（补齐自包含头文件、去掉 `submit` 类内限定名、成员名 `mMutex` 等统一驼峰、空格缩进、默认构造只调用一次 `hardware_concurrency`、文件名恢复大写 `ThreadPool.hpp/.cpp`），全套验证通过（30/30 用例、98 断言，各配置连跑 15 次）；复盘参考答案初版写入笔记 02，1.2 完成并提交（tag `m1-02-threadpool`）。
 - 2026-12-23：1.3a 完成：header-only `SpscRing<T>` + 9 个新用例（39/39 全绿）+ 独立压测 `cfx_spsc_ring_stress`（stress 标签）；MSVC Debug/Release、`/WX`、GCC Debug（`-Werror`）全通过且 Debug/Release 各连跑 15 次；笔记 03 写入契约、内存序理由与三个猜结果答案；已提交（tag `m1-03a-spsc-ring`）。
+- 2026-12-23：1.3a 补充：`SpscRing.hpp` 与实例测试改为 C++11 兼容（项目仍 C++20 构建）；GCC `-std=c++11 -Werror` 单独编译运行通过，CMake 新增非 MSVC 的 `cfx_spsc_ring_cxx11_tests` 目标；全部配置重跑 15 次无失败。

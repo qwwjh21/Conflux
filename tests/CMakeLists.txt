@@ -29,3 +29,28 @@ set_tests_properties(cfx_spsc_ring_stress PROPERTIES
     LABELS stress
     TIMEOUT 120
 )
+
+# SpscRing 保持 C++11 兼容：用严格 C++11 单独编译其用例。不链接 cfx::core
+# （它会传递 cxx_std_20），SpscRing 本身是 header-only。MSVC 没有 C++11
+# 标准开关，因此仅在 GCC/Clang 等工具链上启用。
+if(NOT MSVC)
+    add_executable(cfx_spsc_ring_cxx11_tests
+        DoctestMain.cpp
+        core/TestSpscRing.cpp
+    )
+    target_link_libraries(cfx_spsc_ring_cxx11_tests PRIVATE cfx::warnings)
+    set_target_properties(cfx_spsc_ring_cxx11_tests PROPERTIES
+        CXX_STANDARD 11
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_definitions(cfx_spsc_ring_cxx11_tests PRIVATE
+        DOCTEST_CONFIG_USE_STD_HEADERS)
+    target_include_directories(cfx_spsc_ring_cxx11_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/include")
+    target_include_directories(cfx_spsc_ring_cxx11_tests SYSTEM PRIVATE
+        "${PROJECT_SOURCE_DIR}/third_party")
+
+    add_test(NAME cfx_spsc_ring_cxx11_tests COMMAND cfx_spsc_ring_cxx11_tests)
+    set_tests_properties(cfx_spsc_ring_cxx11_tests PROPERTIES TIMEOUT 60)
+endif()

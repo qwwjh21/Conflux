@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -12,7 +13,19 @@ namespace cfx {
 // 缓存行大小固定取 64 字节：x86-64 / ARM64 主流平台均为 64，且不用
 // std::hardware_destructive_interference_size 可避免不同编译器/编译选项下
 // 该值不一致导致的 ABI 告警（GCC -Winterference-size）。
-inline constexpr std::size_t kCacheLineSize = 64;
+// C++11 没有 inline 变量，用匿名底层类型的 enum 代替。
+enum : std::size_t { kCacheLineSize = 64 };
+
+// C++17 起用 [[nodiscard]]；C++11 下退化为编译器扩展属性，都不支持时为空。
+#if defined(__cplusplus) && __cplusplus >= 201703L
+#define CFX_NODISCARD [[nodiscard]]
+#elif defined(_MSC_VER)
+#define CFX_NODISCARD _Check_return_
+#elif defined(__GNUC__)
+#define CFX_NODISCARD __attribute__((warn_unused_result))
+#else
+#define CFX_NODISCARD
+#endif
 
 // alignas 是刻意制造缓存行间隔；MSVC 的 C4324（结构因对齐说明符被填充）
 // 正是预期效果，在这里局部关闭，不影响调用方的其他告警。
@@ -42,17 +55,28 @@ inline constexpr std::size_t kCacheLineSize = 64;
 //   - 消费者用 relaxed 读自己的 tail、acquire 读 head，取出元素并析构后
 //     以 release 发布 tail。
 //
-// 元素在槽位中用 construct_at / destroy_at 管理：不要求 T 可默认构造，
+// 元素在槽位中用 placement new / 显式析构管理：不要求 T 可默认构造，
 // 支持 move-only 与非平凡类型。tryPush 构造抛异常时 head 不前进，队列状态
 // 保持不变；析构函数会析构队列中尚未取走的元素。
+//
+// 代码保持 C++11 兼容（项目本身以 C++20 构建）。
 //
 // 不可拷贝、不可移动。
 template <class T>
 class SpscRing {
-    static_assert(std::is_nothrow_destructible_v<T>,
+    static_assert(std::is_nothrow_destructible<T>::value,
                   "SpscRing 要求 T 的析构函数不抛异常");
-    static_assert(std::atomic<std::size_t>::is_always_lock_free,
-                  "SpscRing 要求 std::atomic<std::size_t> 始终无锁");
+
+#if defined(ATOMIC_LLONG_LOCK_FREE) && defined(ATOMIC_LONG_LOCK_FREE) && \
+    defined(ATOMIC_INT_LOCK_FREE)
+    // C++11 没有 std::atomic<T>::is_always_lock_free，用标准库的
+    // ATOMIC_*_LOCK_FREE 宏按 size_t 的宽度做编译期检查（2 表示始终无锁）。
+    static_assert(
+        (sizeof(std::size_t) == sizeof(long long) && ATOMIC_LLONG_LOCK_FREE == 2) ||
+            (sizeof(std::size_t) == sizeof(long) && ATOMIC_LONG_LOCK_FREE == 2) ||
+            (sizeof(std::size_t) == sizeof(int) && ATOMIC_INT_LOCK_FREE == 2),
+        "SpscRing 要求 std::atomic<std::size_t> 始终无锁");
+#endif
 
 public:
     using ValueType = T;
@@ -72,7 +96,7 @@ public:
         const std::size_t head = mHead.load(std::memory_order_relaxed);
         for (std::size_t index = tail; index != head; ++index)
         {
-            std::destroy_at(std::addressof(mSlots[index & mMask]));
+            (mSlots + (index & mMask))->~T();
         }
         AllocatorTraits::deallocate(mAllocator, mSlots, mCapacity);
     }
@@ -84,12 +108,12 @@ public:
 
     // 生产者调用：尝试拷贝/移动一个元素入队。
     // 队列满返回 false；元素构造抛异常时异常向外传播且队列不变。
-    [[nodiscard]] bool tryPush(const T& value)
+    CFX_NODISCARD bool tryPush(const T& value)
     {
         return pushValue(value);
     }
 
-    [[nodiscard]] bool tryPush(T&& value)
+    CFX_NODISCARD bool tryPush(T&& value)
     {
         return pushValue(std::move(value));
     }
@@ -97,7 +121,7 @@ public:
     // 消费者调用：尝试取出队首元素到 out（要求 T 可移动赋值）。
     // 队列空返回 false 且不修改 out；成功返回 true。
     // 若 T 的移动赋值抛异常，槽位与 tail 保持不变（异常向外传播）。
-    [[nodiscard]] bool tryPop(T& out)
+    CFX_NODISCARD bool tryPop(T& out)
     {
         const std::size_t tail = mTail.load(std::memory_order_relaxed);
         const std::size_t head = mHead.load(std::memory_order_acquire);
@@ -106,31 +130,31 @@ public:
             return false;
         }
 
-        T* slot = std::addressof(mSlots[tail & mMask]);
+        T* slot = mSlots + (tail & mMask);
         out = std::move(*slot);
-        std::destroy_at(slot);
+        slot->~T();
         mTail.store(tail + 1, std::memory_order_release);
         return true;
     }
 
-    [[nodiscard]] std::size_t capacity() const noexcept
+    CFX_NODISCARD std::size_t capacity() const noexcept
     {
         return mCapacity;
     }
 
     // 以下三个查询可在任意线程调用，但并发读写时得到的是某一时刻的近似
     // 快照（两次原子读并非同一时刻），仅在无并发操作时保证精确。
-    [[nodiscard]] bool empty() const noexcept
+    CFX_NODISCARD bool empty() const noexcept
     {
         return size() == 0;
     }
 
-    [[nodiscard]] bool full() const noexcept
+    CFX_NODISCARD bool full() const noexcept
     {
         return size() == mCapacity;
     }
 
-    [[nodiscard]] std::size_t size() const noexcept
+    CFX_NODISCARD std::size_t size() const noexcept
     {
         // 先读 tail 再读 head：head 单调不减，后读到的 head 不会小于已发布
         // 的 tail，因此 head - tail 不会下溢；tail 读旧时最多偏大，截断到容量。
@@ -155,7 +179,7 @@ private:
     }
 
     template <class U>
-    [[nodiscard]] bool pushValue(U&& value)
+    CFX_NODISCARD bool pushValue(U&& value)
     {
         const std::size_t head = mHead.load(std::memory_order_relaxed);
         const std::size_t tail = mTail.load(std::memory_order_acquire);
@@ -165,9 +189,9 @@ private:
         }
 
         // 构造成功后才发布 head；若构造抛异常，head 未变，槽位未视为有效。
-        std::construct_at(
-            std::addressof(mSlots[head & mMask]),
-            std::forward<U>(value));
+        // 槽位始终复用为同类型 T，placement new 后用原表达式访问即可。
+        ::new (static_cast<void*>(mSlots + (head & mMask)))
+            T(std::forward<U>(value));
         mHead.store(head + 1, std::memory_order_release);
         return true;
     }
@@ -185,5 +209,7 @@ private:
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
+
+#undef CFX_NODISCARD
 
 }  // 命名空间 cfx
