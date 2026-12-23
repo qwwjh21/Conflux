@@ -47,7 +47,7 @@
 |---|---|---|---|---|
 | 已完成 | 1.1 RAII 与线程生命周期 | `ScopeGuard`、`JoiningThread`（封装 `std::jthread` + `stop_token`） | RAII、Rule of 0/3/5、move-only 类型、`= delete`、`noexcept`、析构顺序、线程 join/detach 的风险、协作式取消 | 析构自动 join；被移动后的对象析构安全；用 `static_assert` 断言不可拷贝；异常路径也会执行清理 |
 | 已完成 | 1.2 阻塞线程池 v1 | `ThreadPool`：互斥队列 + 条件变量 + `std::function` 任务，`submit` 返回 `std::future`，析构时排空并退出 | `thread`/`mutex`/`lock_guard`/`unique_lock`、条件变量与虚假唤醒、`promise`/`packaged_task`/`future`、lambda 捕获与悬垂引用、`std::function` 类型擦除、完美转发 | 并发计数无丢失；任务异常能从 future 重新抛出；析构不丢任务、不死锁；多线程压力测试通过 |
-| 待开始 | 1.3a SPSC 无锁环 | `SpscRing<T>`：容量取 2 的幂，head/tail 用原子量，acquire/release 配对 | `std::atomic`、acquire/release/relaxed、happens-before、位掩码取模、false sharing、`alignas(64)` | 单线程满/空/回绕语义正确；跨线程百万次收发无丢失、无重复、保序；Release 压测通过 |
+| 已完成 | 1.3a SPSC 无锁环 | `SpscRing<T>`：容量取 2 的幂，head/tail 用原子量，acquire/release 配对 | `std::atomic`、acquire/release/relaxed、happens-before、位掩码取模、false sharing、`alignas(64)` | 单线程满/空/回绕语义正确；跨线程百万次收发无丢失、无重复、保序；Release 压测通过 |
 | 待开始 | 1.3b 有界无锁 MPMC 队列 | `MpmcRing<T>`：每槽一个 sequence 的经典算法（Vyukov 风格），`try_push`/`try_pop` | CAS 循环、ABA 问题以及 sequence 如何规避、逐条写出每个内存序的理由、`is_always_lock_free` 断言 | 多生产者多消费者压力测试计数精确、每个生产者内部保序；与 1.2 互斥队列对比吞吐；内存序理由写进笔记 |
 | 待开始 | 1.4 定时器 | 单线程 `Timer`：最小堆或时间轮，`add`/`cancel`，回调可投递到线程池 | `steady_clock`/`time_point`、`condition_variable::wait_until`、自定义比较器、`unique_ptr` 所有权、用 generation id 取消、`stop_token` 停止 | 触发顺序与延迟误差在放宽阈值内；取消后不再触发；析构能快速退出 |
 | 待开始 | 1.5 对象池（推荐，可缩为选学） | 固定块内存池 + 侵入式空闲链表，`create`/`destroy` | 对象生命周期与存储分离、placement new 与显式析构、`alignas` 与 `std::byte`、严格别名、定制分配的意义 | ASAN 下无泄漏/越界/重复析构；构造与析构次数正确；构造抛异常时对象池状态不变 |
@@ -119,7 +119,7 @@
 
 - 环境实测：Windows、VS 2022 Enterprise（MSVC 19.44.35227）、CMake 4.0.3、Ninja 1.12.1、MinGW g++ 13.2.0（备用）；主工具链 MSVC。
 - 本地第三方：`third_party/` 下 Boost 1.82、nlohmann/json、doctest v2.4.11；按约定暂不入 git（已在 `.gitignore`），`cfx_core` 不依赖其中任何库。
-- 当前处于 **M1**：1.2 已完成并提交（复盘参考初版写入 `docs/notes/02-threadpool.md`）；下一步 **1.3a SPSC 无锁环**（`std::atomic` acquire/release、happens-before、2 的幂容量与位掩码、`alignas(64)` 缓存行）。
+- 当前处于 **M1**：1.3a 已完成（`docs/notes/03-spsc-ring.md`）；下一步 **1.3b 有界无锁 MPMC 队列**（每槽 sequence 的 Vyukov 风格算法、`try_push`/`try_pop`、CAS 与 ABA、逐条内存序理由、`is_always_lock_free` 断言）。
 
 ## 8. 进度记录
 
@@ -129,3 +129,4 @@
 - 2026-12-22：1.1 实现经评审修复（恢复 `JoiningThread.cpp`、补头文件、修语法、`std::invoke`、恢复 `[[nodiscard]]` 与中文契约注释），MSVC Debug/Release 与 GCC `-Werror` 全绿并各连跑 15 次通过；复盘通过，完成并提交（tag `m0-skeleton`、`m1-01-raii`）。
 - 2026-12-22：进入 1.2（分支 `feat/m1-02-threadpool`）：`ThreadPool.hpp` 接口草案、`ThreadPool.cpp` 占位、13 个验收测试与笔记 02 就位，待实现。
 - 2026-12-22：1.2 实现经评审修复（补齐自包含头文件、去掉 `submit` 类内限定名、成员名 `mMutex` 等统一驼峰、空格缩进、默认构造只调用一次 `hardware_concurrency`、文件名恢复大写 `ThreadPool.hpp/.cpp`），全套验证通过（30/30 用例、98 断言，各配置连跑 15 次）；复盘参考答案初版写入笔记 02，1.2 完成并提交（tag `m1-02-threadpool`）。
+- 2026-12-23：1.3a 完成：header-only `SpscRing<T>` + 9 个新用例（39/39 全绿）+ 独立压测 `cfx_spsc_ring_stress`（stress 标签）；MSVC Debug/Release、`/WX`、GCC Debug（`-Werror`）全通过且 Debug/Release 各连跑 15 次；笔记 03 写入契约、内存序理由与三个猜结果答案；已提交（tag `m1-03a-spsc-ring`）。

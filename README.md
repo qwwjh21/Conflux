@@ -16,7 +16,7 @@
 
 | target | 类型 | 职责 | 状态 |
 |---|---|---|---|
-| `cfx_core` | STATIC | 线程/线程池、无锁 MPMC 队列、原子与内存序封装、自旋锁、定时器、日志、对象池 | 进行中（1.2 完成，下一步 1.3a） |
+| `cfx_core` | STATIC | 线程/线程池、无锁 MPMC 队列、原子与内存序封装、自旋锁、定时器、日志、对象池 | 进行中（1.3a 完成，下一步 1.3b） |
 | `cfx_net` | STATIC | socket RAII、epoll(Linux) / IOCP(Windows) reactor、连接管理、长度前缀帧编解码 | 未开始 |
 | `cfx_ipc` | STATIC | 共享内存 + 环形队列、命名管道、socketpair、跨进程消息帧 | 未开始 |
 | `cfx_capi` | SHARED | 可选的纯 C ABI 外壳，跨语言/跨编译器调用 | 暂不规划 |
@@ -87,3 +87,4 @@ Conflux/
 - 2026-12-22：完成 **M0 骨架**。CMake 顶层与预设、`cfx_core` 静态库、doctest 测试骨架、统一告警接口就位；MSVC Debug/Release 与 GCC/Ninja Debug（`-Werror`）验证通过。`third_party/`（Boost 1.82、nlohmann/json、doctest）按约定不入 git。学习笔记见 `docs/notes/00-m0-cmake.md`。
 - 2026-12-22：**M1 / 1.1 完成**。`ScopeGuard`（header-only）与 `JoiningThread`（模板构造在 `JoiningThread.hpp`，非模板成员在 `JoiningThread.cpp`）经评审修复并通过复盘；17/17 用例、57 断言全绿，MSVC Debug/Release 与 GCC/Ninja Debug（`-Werror`）均连跑 15 次无失败。详见 `docs/notes/01-raii-thread.md`。
 - 2026-12-22：**M1 / 1.2 阻塞线程池 v1 完成**。`ThreadPool` 经评审修复（补齐头文件、修正 `submit` 定义、成员名统一驼峰、空格缩进、默认线程数只查一次 `hardware_concurrency`、文件名恢复 `ThreadPool.hpp/.cpp`）；30/30 用例、98 断言全绿，MSVC Debug/Release、MSVC `/WX` 与 GCC/Ninja Debug（`-Werror`）均通过并各连跑 15 次无失败；复盘参考答案初版写入 `docs/notes/02-threadpool.md`，已提交。下一步：**1.3a SPSC 无锁环**。
+- 2026-12-23：**M1 / 1.3a SPSC 无锁环完成**。新增 header-only `SpscRing<T>`（单调 head/tail 原子计数器、2 的幂容量位掩码、acquire/release 发布/获取、`alignas(64)` 隔离游标、`construct_at`/`destroy_at` 管理非平凡类型、异常安全），9 个新用例（含百万次跨线程收发与生命周期校验），`cfx_core_tests` 共 39/39 用例全绿；独立压测 `cfx_spsc_ring_stress`（label `stress`，可传迭代数与容量）Release 5M 次 PASS、约 28–31 Mops/s（容量 64/1024）。MSVC Debug/Release、MSVC `/WX`、GCC Debug（`-Werror`）均通过，Debug/Release 各连跑 15 次无失败。详见 `docs/notes/03-spsc-ring.md`。下一步：**1.3b 有界无锁 MPMC 队列**。

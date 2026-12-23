@@ -3,6 +3,7 @@ add_executable(cfx_core_tests
     core/TestScopeGuard.cpp
     core/TestJoiningThread.cpp
     core/TestThreadPool.cpp
+    core/TestSpscRing.cpp
 )
 target_link_libraries(cfx_core_tests PRIVATE cfx::core cfx::warnings)
 
@@ -17,3 +18,14 @@ target_include_directories(cfx_core_tests SYSTEM PRIVATE
 
 add_test(NAME cfx_core_tests COMMAND cfx_core_tests)
 set_tests_properties(cfx_core_tests PROPERTIES TIMEOUT 60)
+
+# 独立压测可执行文件：不依赖 doctest，ctest 中以 stress 标签区分；
+# 也可手动运行并传参：cfx_spsc_ring_stress [iterations] [capacity]。
+add_executable(cfx_spsc_ring_stress core/StressSpscRing.cpp)
+target_link_libraries(cfx_spsc_ring_stress PRIVATE cfx::core cfx::warnings)
+
+add_test(NAME cfx_spsc_ring_stress COMMAND cfx_spsc_ring_stress)
+set_tests_properties(cfx_spsc_ring_stress PROPERTIES
+    LABELS stress
+    TIMEOUT 120
+)
