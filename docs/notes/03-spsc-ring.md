@@ -41,7 +41,7 @@
 头文件与 SpscRing 的两个测试文件改为 C++11 可编译（项目整体仍以 C++20 构建，两种标准下行为等价）：
 
 - `std::construct_at` / `std::destroy_at` → placement new + 显式 `p->~T()`；
-- `[[nodiscard]]` → `CFX_NODISCARD`（C++17+ 展开为 `[[nodiscard]]`，C++11 下退化为 GCC `__attribute__((warn_unused_result))` / MSVC `_Check_return_`，头文件末尾 `#undef`）；
+- 原 `[[nodiscard]]` 标注直接去掉（不使用属性宏，保持接口干净）；
 - `inline constexpr` 变量 → `enum : std::size_t { kCacheLineSize = 64 }`；
 - `std::is_nothrow_destructible_v` → `std::is_nothrow_destructible<T>::value`；
 - `std::atomic<size_t>::is_always_lock_free`（C++17）→ 用 `ATOMIC_LLONG/LONG/INT_LOCK_FREE == 2` 按 `size_t` 宽度做 `static_assert`；

@@ -308,10 +308,7 @@ TEST_CASE("SpscRing does not construct when full and recovers from a throwing co
         ThrowOnCopy::throwOnCopy = true;
         bool threw = false;
         try {
-            // GCC 的 warn_unused_result 即使在结果前加 (void) 也会报警，
-            // 先接住返回值再忽略。
-            const bool pushed = ring.tryPush(c);
-            (void)pushed;
+            ring.tryPush(c);
         } catch (const std::runtime_error&) {
             threw = true;
         }

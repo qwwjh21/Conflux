@@ -16,17 +16,6 @@ namespace cfx {
 // C++11 没有 inline 变量，用匿名底层类型的 enum 代替。
 enum : std::size_t { kCacheLineSize = 64 };
 
-// C++17 起用 [[nodiscard]]；C++11 下退化为编译器扩展属性，都不支持时为空。
-#if defined(__cplusplus) && __cplusplus >= 201703L
-#define CFX_NODISCARD [[nodiscard]]
-#elif defined(_MSC_VER)
-#define CFX_NODISCARD _Check_return_
-#elif defined(__GNUC__)
-#define CFX_NODISCARD __attribute__((warn_unused_result))
-#else
-#define CFX_NODISCARD
-#endif
-
 // alignas 是刻意制造缓存行间隔；MSVC 的 C4324（结构因对齐说明符被填充）
 // 正是预期效果，在这里局部关闭，不影响调用方的其他告警。
 #if defined(_MSC_VER)
@@ -108,12 +97,12 @@ public:
 
     // 生产者调用：尝试拷贝/移动一个元素入队。
     // 队列满返回 false；元素构造抛异常时异常向外传播且队列不变。
-    CFX_NODISCARD bool tryPush(const T& value)
+    bool tryPush(const T& value)
     {
         return pushValue(value);
     }
 
-    CFX_NODISCARD bool tryPush(T&& value)
+    bool tryPush(T&& value)
     {
         return pushValue(std::move(value));
     }
@@ -121,7 +110,7 @@ public:
     // 消费者调用：尝试取出队首元素到 out（要求 T 可移动赋值）。
     // 队列空返回 false 且不修改 out；成功返回 true。
     // 若 T 的移动赋值抛异常，槽位与 tail 保持不变（异常向外传播）。
-    CFX_NODISCARD bool tryPop(T& out)
+    bool tryPop(T& out)
     {
         const std::size_t tail = mTail.load(std::memory_order_relaxed);
         const std::size_t head = mHead.load(std::memory_order_acquire);
@@ -137,24 +126,24 @@ public:
         return true;
     }
 
-    CFX_NODISCARD std::size_t capacity() const noexcept
+    std::size_t capacity() const noexcept
     {
         return mCapacity;
     }
 
     // 以下三个查询可在任意线程调用，但并发读写时得到的是某一时刻的近似
     // 快照（两次原子读并非同一时刻），仅在无并发操作时保证精确。
-    CFX_NODISCARD bool empty() const noexcept
+    bool empty() const noexcept
     {
         return size() == 0;
     }
 
-    CFX_NODISCARD bool full() const noexcept
+    bool full() const noexcept
     {
         return size() == mCapacity;
     }
 
-    CFX_NODISCARD std::size_t size() const noexcept
+    std::size_t size() const noexcept
     {
         // 先读 tail 再读 head：head 单调不减，后读到的 head 不会小于已发布
         // 的 tail，因此 head - tail 不会下溢；tail 读旧时最多偏大，截断到容量。
@@ -179,7 +168,7 @@ private:
     }
 
     template <class U>
-    CFX_NODISCARD bool pushValue(U&& value)
+    bool pushValue(U&& value)
     {
         const std::size_t head = mHead.load(std::memory_order_relaxed);
         const std::size_t tail = mTail.load(std::memory_order_acquire);
@@ -209,7 +198,5 @@ private:
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
-
-#undef CFX_NODISCARD
 
 }  // 命名空间 cfx
